@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>SongLingo AI</title>
+  <script src="https://telegram.org"></script>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --card: #191d26;
+      --text: #f3f4f6;
+      --hint: #9ca3af;
+      --accent: #6366f1;
+      --slang: #f59e0b;
+      --border: rgba(255,255,255,0.08);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 16px 16px 110px; }
+    .container { max-width: 540px; margin: 0 auto; }
+    h1 { font-size: 20px; margin-bottom: 4px; }
+    .sub { font-size: 13px; color: var(--hint); margin-bottom: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+    .line-box { padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .line-box:last-child { border-bottom: none; }
+    .en-line { font-size: 16px; font-weight: 600; line-height: 1.45; margin-bottom: 4px; }
+    .ru-line { font-size: 14px; color: #a5b4fc; line-height: 1.4; }
+    .slang-tag {
+      display: inline-block; background: rgba(245, 158, 11, 0.15); color: var(--slang);
+      border: 1px solid rgba(245, 158, 11, 0.35); padding: 3px 8px; border-radius: 8px;
+      font-size: 12px; font-weight: 600; margin: 6px 6px 0 0;
+    }
+    .slang-card { background: rgba(245, 158, 11, 0.08); border-left: 3px solid var(--slang); padding: 10px 12px; border-radius: 8px; margin-bottom: 10px; }
+    .slang-phrase { font-weight: 700; color: var(--slang); font-size: 15px; }
+    .slang-desc { font-size: 13px; color: #e5e7eb; margin-top: 3px; line-height: 1.4; }
+    .player-bar {
+      position: fixed; bottom: 0; left: 0; right: 0; background: rgba(25, 29, 38, 0.96);
+      backdrop-filter: blur(12px); border-top: 1px solid var(--border); padding: 12px 16px 22px;
+    }
+    audio { width: 100%; height: 40px; border-radius: 10px; }
+    .empty-state { text-align: center; padding: 40px 16px; color: var(--hint); }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .tab-btn {
+      flex: 1; padding: 10px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--card); color: var(--hint); font-weight: 600; font-size: 13px; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div id="loading" class="empty-state">Загрузка трека...</div>
+
+  <div id="app" style="display:none;">
+    <h1 id="track-title">Название песни</h1>
+    <div class="sub" id="track-artist">Исполнитель</div>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="showSection('lyrics', this)">🎵 Текст и смысл</button>
+      <button class="tab-btn" onclick="showSection('slang', this)">🔥 Разбор сленга</button>
+    </div>
+
+    <div id="sec-lyrics" class="card"></div>
+    <div id="sec-slang" class="card" style="display:none;"></div>
+  </div>
+
+  <div id="no-track" class="empty-state" style="display:none;">
+    <h3>Пока нет выбранного трека</h3>
+    <p style="margin-top:8px;">Просто отправь любой MP3-файл или аудиосообщение боту в чат — он разберет сленг и пришлет кнопку для открытия!</p>
+  </div>
+</div>
+
+<div class="player-bar" id="player-wrap" style="display:none;">
+  <audio id="audio-player" controls></audio>
+</div>
+
+<script>
+  const tg = window.Telegram.WebApp;
+  tg.expand();
+  tg.ready();
+
+  const params = new URLSearchParams(window.location.search);
+  const trackId = params.get('id');
+
+  function showSection(name, btn) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('sec-lyrics').style.display = name === 'lyrics' ? 'block' : 'none';
+    document.getElementById('sec-slang').style.display = name === 'slang' ? 'block' : 'none';
+  }
+
+  async function loadTrack() {
+    if (!trackId) {
+      document.getElementById('loading').style.display = 'none';
+      document.getElementById('no-track').style.display = 'block';
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/track/${trackId}`);
+      if (!res.ok) throw new Error('Not found');
+      const data = await res.json();
+
+      document.getElementById('loading').style.display = 'none';
+      document.getElementById('app').style.display = 'block';
+      document.getElementById('player-wrap').style.display = 'block';
+
+      document.getElementById('track-title').innerText = data.title || 'Аудиотрек';
+      document.getElementById('track-artist').innerText = data.artist || 'Разбор сленга и смысла';
+      document.getElementById('audio-player').src = `/audio/${trackId}.mp3`;
+
+      const lyricsEl = document.getElementById('sec-lyrics');
+      lyricsEl.innerHTML = (data.lines || []).map(l => `
+        <div class="line-box">
+          <div class="en-line">${l.en}</div>
+          <div class="ru-line">${l.ru}</div>
+          ${l.note ? `<div class="slang-tag">💡 ${l.note}</div>` : ''}
+        </div>
+      `).join('');
+
+      const slangEl = document.getElementById('sec-slang');
+      if (!data.slang || data.slang.length === 0) {
+        slangEl.innerHTML = '<div class="sub">В этом треке сложных сленговых выражений не найдено.</div>';
+      } else {
+        slangEl.innerHTML = data.slang.map(s => `
+          <div class="slang-card">
+            <div class="slang-phrase">${s.phrase}</div>
+            <div class="slang-desc">${s.meaning}</div>
+          </div>
+        `).join('');
+      }
+    } catch (e) {
+      document.getElementById('loading').innerText = 'Трек не найден или сервер перезагружался.';
+    }
+  }
+
+  loadTrack();
+</script>
+</body>
+</html>
