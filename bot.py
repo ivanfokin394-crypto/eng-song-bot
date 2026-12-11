@@ -69,7 +69,7 @@ async def handle_audio(message: Message):
 
         uploaded_file = client.files.upload(file=audio_path)
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",,
             contents=[uploaded_file, PROMPT],
             config=types.GenerateContentConfig(response_mime_type="application/json")
         )
